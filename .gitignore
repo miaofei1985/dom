@@ -1,0 +1,14 @@
+# WorkBuddy 本地数据
+.workbuddy/
+.workbuddy-ai/
+*.genie
+
+# 微信小程序工程（早期版本，已废弃，仅本地保留）
+stock-game/
+app.json.bak
+
+# 系统与依赖
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

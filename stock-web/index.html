@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0d12">
+<title>模拟股市</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0d12; --panel:#131922; --panel2:#1a2130; --line:#232c3b;
+  --text:#e8eef7; --muted:#7b8a9f; --up:#ff4d4f; --down:#0ecb81;
+  --accent:#4d8dff; --warn:#ffb020;
+}
+html,body{height:100%}
+body{
+  background:#06080c; color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  display:flex; justify-content:center;
+}
+.app{
+  width:100%; max-width:430px; min-height:100vh; background:var(--bg);
+  display:flex; flex-direction:column; position:relative;
+  box-shadow:0 0 60px rgba(0,0,0,.6);
+}
+@media(min-width:600px){ .app{ min-height:100vh; border-left:1px solid var(--line); border-right:1px solid var(--line); } }
+
+.topbar{
+  padding:14px 18px 10px; display:flex; align-items:center; justify-content:space-between;
+  border-bottom:1px solid var(--line); background:var(--panel);
+  position:sticky; top:0; z-index:20;
+}
+.topbar .brand{ font-size:15px; font-weight:600; letter-spacing:.5px }
+.topbar .brand span{ color:var(--accent) }
+.topbar .season{ font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums }
+
+main{ flex:1; overflow-y:auto; padding-bottom:8px }
+
+.tabbar{
+  display:flex; border-top:1px solid var(--line); background:var(--panel);
+  position:sticky; bottom:0; z-index:20;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.tabbar button{
+  flex:1; background:none; border:none; color:var(--muted); font-family:inherit;
+  padding:9px 0 11px; font-size:11px; cursor:pointer; display:flex; flex-direction:column;
+  align-items:center; gap:3px; transition:color .15s;
+}
+.tabbar button.on{ color:var(--accent) }
+.tabbar svg{ width:20px; height:20px; display:block }
+
+.card{ background:var(--panel); border:1px solid var(--line); border-radius:14px; margin:12px; overflow:hidden }
+.card-head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:11px 16px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted);
+}
+
+.hero{ padding:20px 18px 16px }
+.hero .k{ font-size:11px; color:var(--muted) }
+.hero .eq{ font-size:32px; font-weight:600; margin:5px 0 4px; font-variant-numeric:tabular-nums; letter-spacing:.5px }
+.hero .row{ display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--muted) }
+.hero .ret{ font-weight:600; font-size:13px }
+
+.row{ display:flex; align-items:center; justify-content:space-between; padding:13px 16px; border-bottom:1px solid rgba(35,44,59,.6); cursor:pointer }
+.row:last-child{ border-bottom:none }
+.row:active{ background:var(--panel2) }
+.rl{ min-width:0; flex:1 }
+.rn{ font-size:15px; font-weight:500; display:flex; align-items:center; gap:6px }
+.rs{ font-size:11px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums }
+.rr{ text-align:right }
+.spark{ flex:0 0 auto; margin:0 10px 0 6px; display:block }
+.rp{ font-size:16px; font-weight:600; font-variant-numeric:tabular-nums }
+.rc{ font-size:11px; margin-top:2px; font-variant-numeric:tabular-nums }
+
+.up{ color:var(--up) } .down{ color:var(--down) } .flat{ color:var(--muted) }
+.num{ font-variant-numeric:tabular-nums }
+
+.tag{
+  display:inline-block; background:var(--panel2); border:1px solid var(--line);
+  border-radius:5px; padding:1px 7px; font-size:10px; color:var(--muted);
+}
+.tag-limit{ background:rgba(255,176,32,.14); border-color:rgba(255,176,32,.4); color:var(--warn) }
+
+/* detail */
+.dhead{ padding:16px 18px 12px }
+.dprice{ font-size:34px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums }
+.dchg{ font-size:14px; font-weight:500; margin-left:10px }
+.dtags{ margin-top:10px; display:flex; gap:6px; flex-wrap:wrap }
+
+.bds{ display:flex; gap:8px; margin:0 12px }
+.bd{ flex:1; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px }
+.bd .bk{ font-size:10px; color:var(--muted); margin-bottom:3px }
+.bd .bv{ font-size:16px; font-weight:600; font-variant-numeric:tabular-nums }
+.bd .bs{ font-size:9px; color:var(--muted); margin-top:2px }
+
+.chartbox{ margin:12px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:8px 8px 4px }
+canvas{ display:block; width:100%; height:236px; touch-action:pan-y }
+.tfs{ display:flex; gap:4px; padding:2px 2px 8px; overflow-x:auto; scrollbar-width:none }
+.tfs::-webkit-scrollbar{ display:none }
+.tfs button{
+  flex:0 0 auto; padding:5px 11px; border-radius:8px; border:1px solid transparent;
+  background:var(--panel2); color:var(--muted); font-family:inherit; font-size:11px;
+  cursor:pointer; white-space:nowrap; transition:color .15s,border-color .15s,background .15s;
+}
+.tfs button.on{ background:rgba(77,141,255,.15); border-color:var(--accent); color:#9dc0ff; font-weight:600 }
+.ohlc{ display:flex; gap:7px; padding:0 2px 6px; font-size:9.5px; color:var(--muted); flex-wrap:wrap; line-height:1.4 }
+.ohlc b{ font-weight:600; font-variant-numeric:tabular-nums }
+.ohlc .up{ color:var(--up) } .ohlc .down{ color:var(--down) }
+.legend{ display:flex; gap:12px; padding:2px 4px 2px; font-size:10px; color:var(--muted); flex-wrap:wrap }
+.legend i{ display:inline-block; width:10px; border-top:2px solid; vertical-align:middle; margin-right:4px }
+.legend .m5{ border-color:#f0b90b } .legend .m10{ border-color:#4d8dff } .legend .m20{ border-color:#b06ef0 }
+.legend .lvol{ border-color:var(--muted); border-top-style:dotted }
+
+/* 期权 */
+.optnote{
+  margin:12px; padding:11px 14px; background:rgba(77,141,255,.07);
+  border:1px solid rgba(77,141,255,.22); border-radius:12px;
+  font-size:11px; color:#9dc0ff; line-height:1.65;
+}
+.idxcard{ cursor:pointer }
+.idxcard:active{ background:var(--panel2) }
+.idxhead{ display:flex; align-items:flex-start; justify-content:space-between; padding:14px 16px 0 }
+.idxname{ font-size:15px; font-weight:600; display:flex; align-items:center; gap:6px }
+.idxsub{ font-size:10px; color:var(--muted); margin-top:4px }
+.idxright{ text-align:right }
+.idxprice{ font-size:22px; font-weight:600; line-height:1.15 }
+.idxchg{ font-size:11px; margin-top:2px }
+.idxspark{ padding:8px 16px 0 }
+.idxspark svg{ width:100%; height:42px }
+.idxfoot{
+  display:flex; align-items:center; gap:12px; padding:10px 16px 13px;
+  font-size:10px; color:var(--muted); border-top:1px solid rgba(35,44,59,.6); margin-top:10px;
+}
+.idxfoot .go{ margin-left:auto; color:var(--accent); font-size:11px }
+
+.optrow{
+  display:grid; grid-template-columns:1fr 1fr 1fr; align-items:center;
+  padding:8px 12px; border-bottom:1px solid rgba(35,44,59,.5); font-size:13px;
+}
+.optrow:last-child{ border-bottom:none }
+.optrow.opthd{ font-size:10px; color:var(--muted); padding:8px 12px; border-bottom:1px solid var(--line) }
+.optrow.atm{ background:rgba(77,141,255,.06) }
+.optrow .oc{ text-align:left }
+.optrow .ok{ text-align:center; font-weight:600; font-variant-numeric:tabular-nums }
+.optrow .op{ text-align:right }
+.optrow b{
+  font-weight:400; color:#8fa4bf; font-variant-numeric:tabular-nums;
+  cursor:pointer; padding:3px 9px; border-radius:7px; display:inline-block;
+}
+.optrow b.itm{ color:var(--text); font-weight:600 }
+.optrow b.on{ background:rgba(77,141,255,.22); color:#9dc0ff; font-weight:600 }
+.opthint{ padding:9px 12px 12px; font-size:10px; color:var(--muted); line-height:1.6 }
+.expbar{ padding:8px 12px 10px; border-bottom:1px solid rgba(35,44,59,.6) }
+
+.posrow{ display:flex; justify-content:space-between; padding:9px 16px; border-bottom:1px solid rgba(35,44,59,.6); font-size:12px }
+.posrow:last-child{ border-bottom:none }
+.posrow .pk{ color:var(--muted) }
+.posrow .pv{ font-variant-numeric:tabular-nums }
+
+.trade{ padding:14px 16px 18px }
+.dir{ display:flex; gap:8px; margin-bottom:12px }
+.dir button{
+  flex:1; padding:10px; border-radius:10px; border:1px solid var(--line);
+  background:var(--panel2); color:var(--muted); font-family:inherit; font-size:13px; cursor:pointer;
+}
+.dir button.on-l{ background:rgba(255,77,79,.14); border-color:var(--up); color:var(--up) }
+.dir button.on-s{ background:rgba(14,203,129,.14); border-color:var(--down); color:var(--down) }
+
+.qrow{ display:flex; align-items:center; gap:10px; margin-bottom:10px }
+.qrow label{ font-size:12px; color:var(--muted); width:32px }
+.qrow input{
+  flex:1; background:var(--panel2); border:1px solid var(--line); border-radius:10px;
+  color:var(--text); padding:11px 12px; font-size:16px; font-family:inherit;
+  text-align:right; outline:none; font-variant-numeric:tabular-nums;
+}
+.qrow input:focus{ border-color:var(--accent) }
+
+.quick{ display:flex; gap:6px; margin-bottom:12px }
+.quick button{
+  flex:1; padding:7px 0; border-radius:7px; border:1px solid var(--line);
+  background:transparent; color:var(--muted); font-family:inherit; font-size:11px; cursor:pointer;
+}
+.quick button:active{ border-color:var(--accent); color:var(--text) }
+
+.hint{ font-size:11px; color:var(--muted); text-align:center; margin-bottom:12px; font-variant-numeric:tabular-nums }
+.acts{ display:flex; gap:10px }
+.acts button{
+  flex:1; padding:13px; border-radius:11px; border:none; font-family:inherit;
+  font-size:15px; font-weight:600; cursor:pointer;
+}
+.bopen{ background:var(--up); color:#fff }
+.bclose{ background:var(--panel2); color:var(--text); border:1px solid var(--line)!important }
+
+.back{
+  display:flex; align-items:center; gap:6px; padding:12px 16px 4px;
+  color:var(--muted); font-size:13px; cursor:pointer;
+}
+
+.empty{ padding:40px 16px; text-align:center; color:var(--muted); font-size:13px }
+
+.sums{ padding:4px 16px 10px }
+.sumline{ display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid rgba(35,44,59,.6); font-size:13px }
+.sumline:last-child{ border-bottom:none }
+.sumline .sk{ color:var(--muted) }
+.sumline .sv{ font-weight:600; font-variant-numeric:tabular-nums }
+
+.li{ display:flex; align-items:center; justify-content:space-between; padding:15px 16px; border-bottom:1px solid rgba(35,44,59,.6); cursor:pointer; font-size:14px }
+.li:last-child{ border-bottom:none }
+.li:active{ background:var(--panel2) }
+.li .ar{ color:#5b687b }
+
+.rankrow{ display:flex; align-items:center; padding:12px 16px; border-bottom:1px solid rgba(35,44,59,.6) }
+.rankrow:last-child{ border-bottom:none }
+.rankrow.me{ background:rgba(77,141,255,.08) }
+.rk{ width:30px; font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums }
+.rk.top{ color:var(--warn); font-weight:600 }
+.rnm{ flex:1; font-size:14px }
+.rrt{ font-size:14px; font-weight:600; font-variant-numeric:tabular-nums }
+
+.foot{ text-align:center; font-size:10px; color:#4d5768; padding:16px 24px 20px; line-height:1.8 }
+
+.toast{
+  position:fixed; left:50%; bottom:78px; transform:translateX(-50%) translateY(12px);
+  background:var(--panel2); border:1px solid var(--line); color:var(--text);
+  padding:9px 16px; border-radius:9px; font-size:13px; opacity:0; transition:.2s;
+  pointer-events:none; z-index:99; white-space:nowrap; max-width:90vw;
+}
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0) }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">模拟股市 <span>· 虚拟交易</span></div>
+    <div class="season" id="season"></div>
+  </div>
+  <main id="view"></main>
+  <nav class="tabbar" id="tabbar"></nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  var E = window.MarketEngine;
+  var KEY = 'sg_web_v1';
+  var INIT = 100000, FEE = 0.0003, MARGIN = 0.5, AD_LIMIT = 5, AD_REWARD = 2000;
+
+  var state = {
+    cash: INIT, initialCash: INIT, seasonIndex: null,
+    positions: [], options: [], adDate: '', adCount: 0
+  };
+  var route = { name: 'market', code: null };
+  var hashCode = (location.hash || '').replace(/^#/, '');
+  if (hashCode && E.findStock(hashCode)) route = { name: 'detail', code: hashCode };
+  else if (hashCode && E.findIndex(hashCode)) route = { name: 'optchain', code: hashCode };
+  var dir = 'long';
+  var lastQuote = null;
+  var timer = null;
+
+  // ---- K 线周期 ----
+  var TF_LIST = [
+    { ms: 60000, label: '1分', bars: 80 },
+    { ms: 300000, label: '5分', bars: 80 },
+    { ms: 600000, label: '10分', bars: 80 },
+    { ms: 1800000, label: '30分', bars: 72 },
+    { ms: 3600000, label: '1时', bars: 72 },
+    { ms: 14400000, label: '4时', bars: 64 },
+    { ms: 86400000, label: '1日', bars: 24 }
+  ];
+  var tf = 300000;
+  var kdata = [];
+  var kcode = null, ktf = 0, kstamp = 0;
+  var hoverIdx = -1, hoverY = -1;
+
+  // ---- 期权 ----
+  var OPT_EXPIRIES = [
+    { ms: 4 * 3600000, label: '4时' },
+    { ms: 24 * 3600000, label: '1天' },
+    { ms: 72 * 3600000, label: '3天' }
+  ];
+  var optExpiryMs = 24 * 3600000;
+  var optSel = null;      // { type:'C'|'P', strike }
+  var optDir = 'long';
+  var optQty = 1;
+
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function blank(idx) {
+    return { cash: INIT, initialCash: INIT, seasonIndex: idx, positions: [], options: [], adDate: todayStr(), adCount: 0 };
+  }
+
+  function load(seasonIndex) {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (!raw || !raw.positions) {
+      state = blank(seasonIndex);
+    } else if (raw.seasonIndex !== seasonIndex) {
+      state = blank(seasonIndex);
+    } else {
+      state = raw;
+    }
+    if (!state.positions) state.positions = [];
+    if (!state.options) state.options = [];
+    if (state.adDate !== todayStr()) { state.adDate = todayStr(); state.adCount = 0; }
+    save();
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._t);
+    t._t = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+
+  function quoteMap(season, now) {
+    var list = E.quoteAll(season, now);
+    var map = {};
+    for (var i = 0; i < list.length; i++) map[list[i].code] = list[i];
+    return { list: list, map: map };
+  }
+
+  function equity(qmap, season, now) {
+    return E.calcEquity(state.cash, state.positions, qmap) +
+      E.calcOptionsValue(state.options, season, now);
+  }
+
+  function getPos(code, d) {
+    for (var i = 0; i < state.positions.length; i++) {
+      var p = state.positions[i];
+      if (p.code === code && p.dir === d) return p;
+    }
+    return null;
+  }
+
+  function openPos(code, d, qty, price) {
+    if (!qty || qty < 1) return toast('数量不合法');
+    var cost = d === 'long' ? qty * price * (1 + FEE) : qty * price * MARGIN;
+    if (cost > state.cash) return toast(d === 'long' ? '现金不足' : '保证金不足');
+    state.cash -= cost;
+    var p = getPos(code, d);
+    if (!p) { p = { code: code, dir: d, qty: 0, avg: 0, margin: 0 }; state.positions.push(p); }
+    p.avg = (p.avg * p.qty + qty * price) / (p.qty + qty);
+    p.qty += qty;
+    if (d === 'short') p.margin += qty * price * MARGIN;
+    save();
+    toast((d === 'long' ? '买入 ' : '做空 ') + qty + ' 股');
+    render();
+  }
+
+  function closePos(code, d, qty, price) {
+    var p = getPos(code, d);
+    if (!p || p.qty <= 0) return toast('没有可平仓位');
+    qty = Math.min(qty, p.qty);
+    if (d === 'long') {
+      state.cash += qty * price * (1 - FEE);
+      p.qty -= qty;
+      if (p.qty === 0) p.avg = 0;
+    } else {
+      var pnl = (p.avg - price) * qty;
+      var rel = p.margin * (qty / p.qty);
+      state.cash += rel + pnl;
+      p.margin -= rel;
+      p.qty -= qty;
+      if (p.qty === 0) { p.avg = 0; p.margin = 0; }
+    }
+    var keep = [];
+    for (var i = 0; i < state.positions.length; i++) if (state.positions[i].qty > 0) keep.push(state.positions[i]);
+    state.positions = keep;
+    save();
+    toast('平仓 ' + qty + ' 股');
+    render();
+  }
+
+  var ICONS = {
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 3 6-7"/><path d="M15 8h4v4"/></svg>',
+    opt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>',
+    hold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M3 12h18"/></svg>',
+    rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20V10"/><path d="M12 20V4"/><path d="M17 20v-7"/></svg>',
+    me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>'
+  };
+
+  function renderTabs() {
+    var tabs = [['market', '行情'], ['opt', '期权'], ['hold', '持仓'], ['rank', '排行'], ['me', '我的']];
+    var html = '';
+    for (var i = 0; i < tabs.length; i++) {
+      var on = (route.name === tabs[i][0] ||
+        (route.name === 'detail' && tabs[i][0] === 'market') ||
+        (route.name === 'optchain' && tabs[i][0] === 'opt')) ? ' on' : '';
+      html += '<button class="' + on.trim() + '" data-tab="' + tabs[i][0] + '">' + ICONS[tabs[i][0]] + '<span>' + tabs[i][1] + '</span></button>';
+    }
+    document.getElementById('tabbar').innerHTML = html;
+  }
+
+  function sparkSvg(code, season, now, up, W, H) {
+    W = W || 54; H = H || 24;
+    var d = E.series(code, season, now, 26, 12 * 3600000);
+    if (d.length < 2) return '';
+    var mn = Infinity, mx = -Infinity, i;
+    for (i = 0; i < d.length; i++) {
+      if (d[i].p < mn) mn = d[i].p;
+      if (d[i].p > mx) mx = d[i].p;
+    }
+    var span = (mx - mn) || 1;
+    var pts = [];
+    for (i = 0; i < d.length; i++) {
+      var x = (i / (d.length - 1)) * W;
+      var y = H - 1.5 - ((d[i].p - mn) / span) * (H - 3);
+      pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+    }
+    var col = up ? '#ff4d4f' : '#0ecb81';
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-hidden="true">' +
+      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="1.5" ' +
+      'stroke-linejoin="round" stroke-linecap="round" opacity=".9"/></svg>';
+  }
+
+  function viewMarket(now, season) {
+    var qm = quoteMap(season, now);
+    var eq = equity(qm.map, season, now);
+    var ret = (eq / state.initialCash - 1) * 100;
+    var html = '<div class="hero">' +
+      '<div class="k">总资产</div>' +
+      '<div class="eq num">' + E.fmtMoney(eq) + '</div>' +
+      '<div class="row"><span class="num">可用 ' + E.fmtMoney(state.cash) + '</span>' +
+      '<span class="ret num ' + (ret >= 0 ? 'up' : 'down') + '">' + (ret >= 0 ? '+' : '') + ret.toFixed(2) + '%</span></div>' +
+      '</div><div class="card"><div class="card-head"><span>全部标的</span><span>' + qm.list.length + ' 只</span></div>';
+
+    for (var i = 0; i < qm.list.length; i++) {
+      var q = qm.list[i];
+      html += '<div class="row" data-code="' + q.code + '">' +
+        '<div class="rl"><div class="rn">' + q.name +
+        (q.atLimit ? '<span class="tag tag-limit">' + (q.up ? '涨停' : '跌停') + '</span>' : '') +
+        '</div><div class="rs">' + q.code + ' · ' + q.sector + '</div></div>' +
+        sparkSvg(q.code, season, now, q.up) +
+        '<div class="rr"><div class="rp num ' + (q.up ? 'up' : 'down') + '">' + q.priceText + '</div>' +
+        '<div class="rc num ' + (q.up ? 'up' : 'down') + '">' + q.chgText + '</div></div></div>';
+    }
+    html += '</div><div class="foot">价格为赛季种子确定性生成，所有玩家看到同一条价格路径<br>涨红跌绿 · 模拟交易与真实市场无关</div>';
+    return html;
+  }
+
+  // ==================== 期权 ====================
+  function fmtLeft(ms) {
+    if (ms <= 0) return '已到期';
+    var mins = Math.round(ms / 60000);
+    if (mins < 60) return Math.max(1, mins) + '分钟';
+    var h = Math.floor(mins / 60);
+    var m = mins % 60;
+    if (h >= 24) return Math.floor(h / 24) + '天' + (h % 24) + '小时';
+    return h + '小时' + m + '分';
+  }
+
+  function fmtDateTime(ts) {
+    var d = new Date(ts + 8 * 3600000);
+    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' +
+      p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+  }
+
+  function optExpiries(season, now) {
+    var out = [];
+    for (var i = 0; i < OPT_EXPIRIES.length; i++) {
+      if (now + OPT_EXPIRIES[i].ms <= season.end) out.push(OPT_EXPIRIES[i]);
+    }
+    return out;
+  }
+
+  function optShort(code) { return code === 'NDX' ? '纳指' : '道指'; }
+
+  function optName(o) {
+    return optShort(o.code) + (o.type === 'C' ? '看涨' : '看跌') + o.strike;
+  }
+
+  function findOpt(code, type, strike, expiry, dir) {
+    for (var i = 0; i < state.options.length; i++) {
+      var o = state.options[i];
+      if (o.code === code && o.type === type && o.strike === strike &&
+        o.expiry === expiry && o.dir === dir) return o;
+    }
+    return null;
+  }
+
+  function optMarginPer(premium, spot) {
+    return premium * 0.5 + spot * 0.12;
+  }
+
+  function scrollToTrade() {
+    var pn = document.querySelector('.trade');
+    if (!pn) return;
+    var v = document.getElementById('view');
+    if (!v) return;
+    var top = pn.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop;
+    v.scrollTop = Math.max(0, top - 90);
+  }
+
+  function viewOpt(now, season) {
+    var list = E.indexQuoteAll(season, now);
+    var html = '<div class="optnote">美股指数期权 · 迷你合约（1 点 = 1 元）<br>' +
+      'Black-Scholes 定价 · 欧式到期结算 · 买方最大亏损为权利金</div>';
+
+    for (var i = 0; i < list.length; i++) {
+      var q = list[i];
+      var held = 0;
+      for (var j = 0; j < state.options.length; j++) {
+        if (state.options[j].code === q.code) held += state.options[j].qty;
+      }
+      html += '<div class="card idxcard" data-optchain="' + q.code + '">' +
+        '<div class="idxhead"><div class="idxleft">' +
+        '<div class="idxname">' + q.name + '<span class="tag">' + q.code + '</span></div>' +
+        '<div class="idxsub">指数期权' + (held ? ' · 持仓 ' + held + ' 张' : '') + '</div></div>' +
+        '<div class="idxright"><div class="idxprice num ' + (q.up ? 'up' : 'down') + '">' + q.priceText + '</div>' +
+        '<div class="idxchg num ' + (q.up ? 'up' : 'down') + '">' + q.chgText + '</div></div></div>' +
+        '<div class="idxspark">' + sparkSvg(q.code, season, now, q.up, 200, 42) + '</div>' +
+        '<div class="idxfoot"><span>隐含波动 ' + Math.round(q.sigma * 100) + '%</span>' +
+        '<span>步长 ' + q.step + '</span><span class="go">期权链 ›</span></div>' +
+        '</div>';
+    }
+    html += '<div class="foot">指数 7×24 连续交易，无涨跌停<br>' +
+      '期权为欧式，到期按指数内在价值自动结算，不支持提前行权</div>';
+    return html;
+  }
+
+  function viewOptChain(now, season) {
+    var code = route.code;
+    var def = E.findIndex(code);
+    if (!def) return '<div class="empty">指数不存在</div>';
+    buildK(code, season, now);
+    var q = E.indexQuote(def, season, now);
+
+    var avails = optExpiries(season, now);
+    var usable = false;
+    for (var a = 0; a < avails.length; a++) if (avails[a].ms === optExpiryMs) usable = true;
+    if (avails.length && !usable) optExpiryMs = avails[0].ms;
+
+    var html = '<div class="back" data-back-opt="1">‹ 返回期权</div>' +
+      '<div class="dhead"><div>' +
+      '<span class="dprice num ' + (q.up ? 'up' : 'down') + '">' + q.priceText + '</span>' +
+      '<span class="dchg num ' + (q.up ? 'up' : 'down') + '">' + q.chgText + '</span></div>' +
+      '<div class="dtags"><span class="tag">' + q.name + '</span><span class="tag">' + q.code + '</span>' +
+      '<span class="tag">无涨跌停</span><span class="tag">σ ' + Math.round(q.sigma * 100) + '%</span></div></div>' +
+
+      '<div class="bds">' +
+      '<div class="bd"><div class="bk">指数点位</div><div class="bv num">' + q.priceText + '</div><div class="bs">成分股加权</div></div>' +
+      '<div class="bd"><div class="bk">隐含波动</div><div class="bv num">' + Math.round(q.sigma * 100) + '%</div><div class="bs">年化 σ</div></div>' +
+      '<div class="bd"><div class="bk">行权步长</div><div class="bv num">' + q.step + '</div><div class="bs">7 档报价</div></div>' +
+      '</div>' +
+
+      '<div class="chartbox">' +
+      '<div class="tfs">' + tfButtons() + '</div>' +
+      '<div class="ohlc" id="ohlc">' + ohlcHtml() + '</div>' +
+      '<canvas id="chart"></canvas>' +
+      '<div class="legend"><span><i class="m5"></i>MA5</span><span><i class="m10"></i>MA10</span>' +
+      '<span><i class="m20"></i>MA20</span><span><i class="lvol"></i>成交量</span></div></div>';
+
+    if (!avails.length) {
+      return html + '<div class="card"><div class="empty">赛季即将结束<br>期权已停止开仓</div></div>';
+    }
+
+    var expBar = '<div class="tfs expbar">';
+    for (var e = 0; e < avails.length; e++) {
+      expBar += '<button data-exp="' + avails[e].ms + '"' +
+        (avails[e].ms === optExpiryMs ? ' class="on"' : '') + '>' + avails[e].label + '到期</button>';
+    }
+    expBar += '</div>';
+
+    var ch = E.optionChain(code, season, now, optExpiryMs, 3);
+    if (!ch) return html + '<div class="empty">期权链不可用</div>';
+
+    html += '<div class="card"><div class="card-head"><span>期权链 · 剩 ' + fmtLeft(ch.expiry - now) + '</span>' +
+      '<span>' + fmtDateTime(ch.expiry) + ' 到期</span></div>' + expBar +
+      '<div class="optrow opthd"><span class="oc">看涨</span><span class="ok">行权价</span><span class="op">看跌</span></div>';
+
+    for (var r = 0; r < ch.rows.length; r++) {
+      var row = ch.rows[r];
+      var selC = optSel && optSel.type === 'C' && optSel.strike === row.strike;
+      var selP = optSel && optSel.type === 'P' && optSel.strike === row.strike;
+      html += '<div class="optrow' + (row.atm ? ' atm' : '') + '">' +
+        '<span class="oc"><b data-oc="' + row.strike + '" class="' + (row.callITM ? 'itm ' : '') + (selC ? 'on' : '') + '">' +
+        row.call.toFixed(2) + '</b></span>' +
+        '<span class="ok">' + row.strike + '</span>' +
+        '<span class="op"><b data-op="' + row.strike + '" class="' + (row.putITM ? 'itm ' : '') + (selP ? 'on' : '') + '">' +
+        row.put.toFixed(2) + '</b></span></div>';
+    }
+    html += '<div class="opthint">点击左侧看涨或右侧看跌价格即可下单 · 实值合约加粗</div></div>';
+
+    if (optSel) {
+      var selRow = null;
+      for (var k = 0; k < ch.rows.length; k++) if (ch.rows[k].strike === optSel.strike) selRow = ch.rows[k];
+      if (selRow) {
+        var prem = optSel.type === 'C' ? selRow.call : selRow.put;
+        var selKey = code + optSel.type + optSel.strike + ch.expiry;
+        var inp = document.getElementById('oqty');
+        var qty = (inp && inp.dataset.sel === selKey) ? (parseInt(inp.value, 10) || 1) : optQty;
+        if (qty < 1) qty = 1;
+        var isLong = optDir === 'long';
+        var mPer = optMarginPer(prem, ch.spot);
+        var need = isLong ? prem * qty * (1 + FEE) : mPer * qty;
+        var hold = findOpt(code, optSel.type, optSel.strike, ch.expiry, optDir);
+        var tname = optShort(code) + (optSel.type === 'C' ? '看涨' : '看跌') + ' ' + optSel.strike;
+
+        html += '<div class="card"><div class="card-head"><span>' + tname + '</span>' +
+          '<span>' + fmtLeft(ch.expiry - now) + '后到期</span></div>' +
+          '<div class="trade">' +
+          '<div class="dir">' +
+          '<button data-odir="long" class="' + (isLong ? 'on-l' : '') + '">买入</button>' +
+          '<button data-odir="short" class="' + (isLong ? '' : 'on-s') + '">卖出</button>' +
+          '</div>' +
+          '<div class="qrow"><label>张数</label>' +
+          '<input id="oqty" data-sel="' + selKey + '" type="number" value="' + qty + '" min="1"></div>' +
+          '<div class="hint">权利金 ' + prem.toFixed(2) + ' / 张 · ' +
+          (isLong
+            ? '需 ' + E.fmtMoney(need) + ' · 最大亏损即权利金'
+            : '冻结保证金 ' + E.fmtMoney(need) + ' · 到手权利金 ' + E.fmtMoney(prem * qty) +
+              ' · 净支出 ' + E.fmtMoney(need - prem * qty)) + '</div>' +
+          '<div class="acts"><button class="bopen" data-oact="open">' + (isLong ? '买入' : '卖出') + '</button>' +
+          (hold ? '<button class="bclose" data-oact="close">平仓 ' + hold.qty + ' 张</button>' : '') +
+          '</div></div></div>';
+      }
+    }
+
+    return html;
+  }
+
+  function openOption(code, type, strike, expiry, dir, qty, premium, spot) {
+    if (!qty || qty < 1) return toast('数量不合法');
+    var mPer = optMarginPer(premium, spot);
+    var margin = mPer * qty;
+    var need = dir === 'long' ? premium * qty * (1 + FEE) : margin;
+    if (need > state.cash) return toast(dir === 'long' ? '现金不足' : '保证金不足');
+
+    state.cash -= need;
+    if (dir === 'short') state.cash += premium * qty;
+
+    var o = findOpt(code, type, strike, expiry, dir);
+    if (!o) {
+      o = { code: code, type: type, strike: strike, expiry: expiry, dir: dir, qty: 0, premium: premium, margin: 0 };
+      state.options.push(o);
+    }
+    o.premium = (o.premium * o.qty + premium * qty) / (o.qty + qty);
+    o.qty += qty;
+    if (dir === 'short') o.margin += margin;
+    save();
+    toast((dir === 'long' ? '买入 ' : '卖出 ') + qty + ' 张');
+    render();
+  }
+
+  function closeOption(code, type, strike, expiry, dir, qty, cur) {
+    var o = findOpt(code, type, strike, expiry, dir);
+    if (!o || o.qty <= 0) return toast('没有可平仓位');
+    qty = Math.min(qty, o.qty);
+    if (dir === 'long') {
+      state.cash += cur * qty * (1 - FEE);
+    } else {
+      var rel = o.margin * (qty / o.qty);
+      state.cash += rel - cur * qty * (1 + FEE);
+      o.margin -= rel;
+    }
+    o.qty -= qty;
+    if (o.qty <= 0) o.margin = 0;
+    state.options = state.options.filter(function (x) { return x.qty > 0; });
+    save();
+    toast('平仓 ' + qty + ' 张');
+    render();
+  }
+
+  var pendingSettle = [];
+
+  function settleOptions(now, season) {
+    if (!state.options.length) return;
+    var keep = [], changed = false;
+    for (var i = 0; i < state.options.length; i++) {
+      var o = state.options[i];
+      if (now < o.expiry) { keep.push(o); continue; }
+      changed = true;
+      var spot = E.settleSpot(o.code, season, o.expiry);
+      var iv = E.intrinsicAt(o.type, spot, o.strike);
+      var payout = iv * o.qty;
+      if (o.dir === 'long') {
+        state.cash += payout;
+        pendingSettle.push(optName(o) + ' 到期结算 +' + E.fmtMoney(payout));
+      } else {
+        var back = o.margin - payout;
+        state.cash += back;
+        pendingSettle.push(optName(o) + ' 到期结算 ' + (back >= 0 ? '+' : '') + E.fmtMoney(back));
+      }
+    }
+    if (changed) {
+      state.options = keep;
+      save();
+    }
+  }
+
+  function viewDetail(now, season) {
+    var def = E.findStock(route.code);
+    if (!def) return '<div class="empty">标的不存在</div>';
+    buildK(route.code, season, now);
+    var q = E.quote(def, season, now);
+    lastQuote = q;
+    var lp = getPos(route.code, 'long');
+    var sp = getPos(route.code, 'short');
+    var qty = parseInt((document.getElementById('qty') || {}).value, 10) || 100;
+    var need = dir === 'long' ? qty * q.price * (1 + FEE) : qty * q.price * MARGIN;
+    var sv = q.S * 100;
+
+    var html = '<div class="back" data-back="1">‹ 返回行情</div>' +
+      '<div class="dhead"><div>' +
+      '<span class="dprice num ' + (q.up ? 'up' : 'down') + '">' + q.priceText + '</span>' +
+      '<span class="dchg num ' + (q.up ? 'up' : 'down') + '">' + q.chgText + '</span></div>' +
+      '<div class="dtags"><span class="tag">' + def.sector + '</span><span class="tag">' + def.arch + '</span>' +
+      '<span class="tag">' + def.code + '</span><span class="tag">±' + q.limitPct + '%</span></div></div>' +
+
+      '<div class="bds">' +
+      '<div class="bd"><div class="bk">内在价值 V</div><div class="bv num">' + q.V.toFixed(2) + '</div><div class="bs">财报与周期</div></div>' +
+      '<div class="bd"><div class="bk">情绪溢价 S</div><div class="bv num ' + (sv >= 0 ? 'up' : 'down') + '">' + (sv >= 0 ? '+' : '') + sv.toFixed(1) + '%</div><div class="bs">向零回归</div></div>' +
+      '<div class="bd"><div class="bk">偏离度</div><div class="bv num ' + (sv >= 0 ? 'up' : 'down') + '">' + (sv >= 0 ? '+' : '') + sv.toFixed(1) + '%</div><div class="bs">高于零偏贵</div></div>' +
+      '</div>' +
+
+      '<div class="chartbox">' +
+      '<div class="tfs">' + tfButtons() + '</div>' +
+      '<div class="ohlc" id="ohlc">' + ohlcHtml() + '</div>' +
+      '<canvas id="chart"></canvas>' +
+      '<div class="legend"><span><i class="m5"></i>MA5</span><span><i class="m10"></i>MA10</span>' +
+      '<span><i class="m20"></i>MA20</span><span><i class="lvol"></i>成交量</span>' +
+      '<span style="margin-left:auto">长按图表看十字光标</span></div></div>' +
+
+      '<div class="card"><div class="card-head"><span>当前持仓</span><span>可用 ' + E.fmtMoney(state.cash) + '</span></div>' +
+      '<div class="posrow"><span class="pk">持多</span><span class="pv">' + (lp ? lp.qty + ' 股 @ ' + lp.avg.toFixed(2) : '无') + '</span></div>' +
+      '<div class="posrow"><span class="pk">持空</span><span class="pv">' + (sp ? sp.qty + ' 股 @ ' + sp.avg.toFixed(2) : '无') + '</span></div>' +
+      '</div>' +
+
+      '<div class="card"><div class="card-head"><span>下单</span><span>' + (dir === 'long' ? '做多' : '做空') + '</span></div>' +
+      '<div class="trade">' +
+      '<div class="dir">' +
+      '<button class="' + (dir === 'long' ? 'on-l' : '') + '" data-dir="long">做多</button>' +
+      '<button class="' + (dir === 'short' ? 'on-s' : '') + '" data-dir="short">做空</button>' +
+      '</div>' +
+      '<div class="qrow"><label>数量</label><input id="qty" type="number" value="' + qty + '" min="1" step="100"></div>' +
+      '<div class="quick"><button data-q="0.25">1/4</button><button data-q="0.5">1/2</button><button data-q="1">全仓</button><button data-q="max">最大</button></div>' +
+      '<div class="hint">需 ' + E.fmtMoney(need) + ' · 手续费 0.03%' + (dir === 'short' ? ' · 保证金 50%' : '') + '</div>' +
+      '<div class="acts"><button class="bopen" data-act="open">开仓</button><button class="bclose" data-act="close">平仓</button></div>' +
+      '</div></div>';
+
+    return html;
+  }
+
+  function viewHold(now, season) {
+    var qm = quoteMap(season, now);
+    var eq = equity(qm.map, season, now);
+    var pnl = eq - state.initialCash;
+    var ret = (eq / state.initialCash - 1) * 100;
+
+    var html = '<div class="card"><div class="sums">' +
+      '<div class="sumline"><span class="sk">总资产</span><span class="sv num">' + E.fmtMoney(eq) + '</span></div>' +
+      '<div class="sumline"><span class="sk">可用现金</span><span class="sv num">' + E.fmtMoney(state.cash) + '</span></div>' +
+      '<div class="sumline"><span class="sk">累计盈亏</span><span class="sv num ' + (pnl >= 0 ? 'up' : 'down') + '">' + (pnl >= 0 ? '+' : '') + E.fmtMoney(Math.abs(pnl)) + '</span></div>' +
+      '<div class="sumline"><span class="sk">收益率</span><span class="sv num ' + (ret >= 0 ? 'up' : 'down') + '">' + (ret >= 0 ? '+' : '') + ret.toFixed(2) + '%</span></div>' +
+      '</div></div>';
+
+    html += '<div class="card"><div class="card-head"><span>当前持仓</span><span>' + state.positions.length + ' 笔</span></div>';
+    if (!state.positions.length) {
+      html += '<div class="empty">还没有持仓<br>去行情页挑一只</div>';
+    } else {
+      for (var i = 0; i < state.positions.length; i++) {
+        var p = state.positions[i];
+        var q = qm.map[p.code];
+        if (!q) continue;
+        var pv = p.dir === 'long' ? (q.price - p.avg) * p.qty : (p.avg - q.price) * p.qty;
+        var pct = p.dir === 'long' ? (q.price / p.avg - 1) * 100 : (p.avg / q.price - 1) * 100;
+        html += '<div class="row" data-code="' + p.code + '">' +
+          '<div class="rl"><div class="rn">' + q.name +
+          '<span class="tag" style="' + (p.dir === 'long' ? 'color:#ff4d4f;border-color:rgba(255,77,79,.4)' : 'color:#0ecb81;border-color:rgba(14,203,129,.4)') + '">' + (p.dir === 'long' ? '多' : '空') + '</span>' +
+          '</div><div class="rs">' + p.qty + ' 股 · 成本 ' + p.avg.toFixed(2) + ' · 现价 ' + q.priceText + '</div></div>' +
+          '<div class="rr"><div class="rp num ' + (pv >= 0 ? 'up' : 'down') + '">' + (pv >= 0 ? '+' : '') + Math.round(pv) + '</div>' +
+          '<div class="rc num ' + (pct >= 0 ? 'up' : 'down') + '">' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%</div></div></div>';
+      }
+    }
+    html += '</div>';
+
+    if (state.options.length) {
+      html += '<div class="card"><div class="card-head"><span>期权持仓</span><span>' + state.options.length + ' 笔</span></div>';
+      for (var k = 0; k < state.options.length; k++) {
+        var o = state.options[k];
+        var cur = E.optionPrice(o.code, o.type, o.strike, o.expiry, season, now);
+        var pv = o.dir === 'long' ? (cur - o.premium) * o.qty : (o.premium - cur) * o.qty;
+        var pct = o.dir === 'long'
+          ? (o.premium ? (cur / o.premium - 1) * 100 : 0)
+          : (cur > 0 ? (o.premium / cur - 1) * 100 : (pv >= 0 ? 999 : -100));
+        var longCls = o.dir === 'long' ? 'color:#ff4d4f;border-color:rgba(255,77,79,.4)' : 'color:#0ecb81;border-color:rgba(14,203,129,.4)';
+        html += '<div class="row" data-optjump="' + o.code + '">' +
+          '<div class="rl"><div class="rn">' + optName(o) +
+          '<span class="tag" style="' + longCls + '">' + (o.dir === 'long' ? '买' : '卖') + '</span>' +
+          '</div><div class="rs">' + o.qty + ' 张 · 成本 ' + o.premium.toFixed(2) +
+          ' · 现价 ' + cur.toFixed(2) + ' · 剩 ' + fmtLeft(o.expiry - now) + '</div></div>' +
+          '<div class="rr"><div class="rp num ' + (pv >= 0 ? 'up' : 'down') + '">' +
+          (pv >= 0 ? '+' : '') + E.fmtMoney(Math.abs(pv)) + '</div>' +
+          '<div class="rc num ' + (pct >= 0 ? 'up' : 'down') + '">' +
+          (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%</div></div></div>';
+      }
+      html += '</div>';
+    }
+
+    html += '<div class="foot">做空保证金 50% · 维持担保比例不足将强制平仓<br>' +
+      '期权到期按指数内在价值自动结算</div>';
+    return html;
+  }
+
+  var NPCS = ['量化老张', '北向资金', '价值猎手', '涨停敢死队', '雪球大V', '退休股神',
+    '高频小王', '周期信徒', '打板小能手', '均线信徒', '抄底专业户', '龙头战法'];
+
+  function viewRank(now, season) {
+    var qm = quoteMap(season, now);
+    var eq = equity(qm.map, season, now);
+    var myRet = (eq / state.initialCash - 1) * 100;
+    var list = [];
+    for (var i = 0; i < NPCS.length; i++) {
+      var h = E.hashStr(NPCS[i] + '#' + season.index);
+      list.push({ name: NPCS[i], ret: (h / 4294967296) * 95 - 32, me: false });
+    }
+    list.push({ name: '我', ret: myRet, me: true });
+    list.sort(function (a, b) { return b.ret - a.ret; });
+
+    var myRank = 0;
+    for (var j = 0; j < list.length; j++) if (list[j].me) myRank = j + 1;
+
+    var html = '<div class="card"><div class="card-head"><span>收益率榜</span><span>第 ' + (season.index + 1) + ' 赛季 · 第 ' + season.day + ' 天</span></div>';
+    for (var k = 0; k < list.length; k++) {
+      var r = list[k];
+      html += '<div class="rankrow ' + (r.me ? 'me' : '') + '">' +
+        '<div class="rk ' + (k < 3 ? 'top' : '') + '">' + (k + 1) + '</div>' +
+        '<div class="rnm">' + r.name + '</div>' +
+        '<div class="rrt num ' + (r.ret >= 0 ? 'up' : 'down') + '">' + (r.ret >= 0 ? '+' : '') + r.ret.toFixed(2) + '%</div></div>';
+    }
+    html += '</div><div class="foot">我的排名 ' + myRank + ' / ' + list.length + '<br>当前为本地模拟榜单</div>';
+    return html;
+  }
+
+  function viewMe(now, season) {
+    var qm = quoteMap(season, now);
+    var eq = equity(qm.map, season, now);
+    var ret = (eq / state.initialCash - 1) * 100;
+    var left = Math.max(0, AD_LIMIT - state.adCount);
+
+    return '<div class="card"><div class="hero">' +
+      '<div class="k">总资产</div><div class="eq num">' + E.fmtMoney(eq) + '</div>' +
+      '<div class="row"><span class="num">可用 ' + E.fmtMoney(state.cash) + '</span>' +
+      '<span class="ret num ' + (ret >= 0 ? 'up' : 'down') + '">' + (ret >= 0 ? '+' : '') + ret.toFixed(2) + '%</span></div>' +
+      '<div class="row" style="margin-top:8px"><span>第 ' + (season.index + 1) + ' 赛季 · 第 ' + season.day + ' 天</span><span>剩 ' + season.daysLeft + ' 天</span></div>' +
+      '</div></div>' +
+
+      '<div class="card"><div class="card-head"><span>获取虚拟币</span><span>每日 ' + AD_LIMIT + ' 次</span></div>' +
+      '<div class="li" data-act="ad"><span>看广告领 ' + AD_REWARD + ' 币<br><span style="font-size:11px;color:var(--muted)">今日剩余 ' + left + ' 次</span></span>' +
+      '<span class="ar" style="color:' + (left > 0 ? 'var(--accent)' : '#5b687b') + '">' + (left > 0 ? '领取 ›' : '已用完') + '</span></div>' +
+      '</div>' +
+
+      '<div class="card"><div class="card-head"><span>账户</span></div>' +
+      '<div class="li" data-act="reset"><span>重置本赛季账户</span><span class="ar">›</span></div>' +
+      '<div class="li" data-act="about"><span>关于与风险说明</span><span class="ar">›</span></div>' +
+      '</div>' +
+
+      '<div class="foot">初始资金 ' + E.fmtMoney(INIT) + ' · 手续费 0.03% · 做空保证金 50%<br>' +
+      '指数期权为欧式，Black-Scholes 定价，到期按内在价值自动结算<br>' +
+      '价格为赛季种子确定性生成，与真实市场无关<br>虚拟币不可提现、不可兑换任何真实财物</div>';
+  }
+
+  function tfConf() {
+    for (var i = 0; i < TF_LIST.length; i++) if (TF_LIST[i].ms === tf) return TF_LIST[i];
+    return TF_LIST[1];
+  }
+
+  function tfButtons() {
+    var s = '';
+    for (var i = 0; i < TF_LIST.length; i++) {
+      var t = TF_LIST[i];
+      s += '<button data-tf="' + t.ms + '"' + (t.ms === tf ? ' class="on"' : '') + '>' + t.label + '</button>';
+    }
+    return s;
+  }
+
+  function buildK(code, season, now) {
+    var c = tfConf();
+    if (kcode === code && ktf === c.ms && kstamp && now - kstamp < 400) return kdata;
+    kdata = E.candles(code, season, now, c.ms, c.bars);
+    kcode = code; ktf = c.ms; kstamp = now;
+    return kdata;
+  }
+
+  function p2(x) { return (x < 10 ? '0' : '') + x; }
+
+  // 统一按北京时间（UTC+8）标注，与交易日切换对齐
+  function fmtTime(t, ms) {
+    var d = new Date(t + 8 * 3600000);
+    if (ms >= 86400000) return (d.getUTCMonth() + 1) + '/' + d.getUTCDate();
+    return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+  }
+
+  function fmtVol(v) {
+    var x = v * 1000;
+    if (x >= 100000000) return (x / 100000000).toFixed(2) + '亿手';
+    if (x >= 10000) return (x / 10000).toFixed(1) + '万手';
+    return Math.round(x) + '手';
+  }
+
+  function ohlcHtml() {
+    if (!kdata.length) return '';
+    var i = (hoverIdx >= 0 && hoverIdx < kdata.length) ? hoverIdx : kdata.length - 1;
+    var k = kdata[i];
+    var chg = (k.c / k.o - 1) * 100;
+    var cls = k.c >= k.o ? 'up' : 'down';
+    var sg = chg >= 0 ? '+' : '';
+    var tm = tf >= 86400000 ? (fmtTime(k.t, tf) + ' 日线') : fmtTime(k.t, tf);
+    return '<span>' + tm + '</span>' +
+      '<span>开<b class="' + cls + '">' + k.o.toFixed(2) + '</b></span>' +
+      '<span>高<b class="' + cls + '">' + k.h.toFixed(2) + '</b></span>' +
+      '<span>低<b class="' + cls + '">' + k.l.toFixed(2) + '</b></span>' +
+      '<span>收<b class="' + cls + '">' + k.c.toFixed(2) + '</b></span>' +
+      '<span>幅<b class="' + cls + '">' + sg + chg.toFixed(2) + '%</b></span>' +
+      '<span>量<b>' + fmtVol(k.v) + '</b></span>';
+  }
+
+  function drawK() {
+    var cv = document.getElementById('chart');
+    if (!cv || kdata.length < 2) return;
+    var dpr = window.devicePixelRatio || 1;
+    var W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+
+    var n = kdata.length;
+    var padL = 2, padR = 46, padT = 6, timeH = 13;
+    var volH = 36, volGap = 10;
+    var priceTop = padT;
+    var priceBot = H - timeH - volH - volGap - 2;
+    var volTop = priceBot + volGap;
+    var volBot = volTop + volH;
+    var plotW = W - padL - padR;
+
+    var UP = '#ff4d4f', DN = '#0ecb81';
+    var ma5 = E.ma(kdata, 5), ma10 = E.ma(kdata, 10), ma20 = E.ma(kdata, 20);
+
+    var mn = Infinity, mx = -Infinity, i, m, v;
+    for (i = 0; i < n; i++) {
+      if (kdata[i].l < mn) mn = kdata[i].l;
+      if (kdata[i].h > mx) mx = kdata[i].h;
+    }
+    var mas = [ma5, ma10, ma20];
+    for (m = 0; m < 3; m++) {
+      for (i = 0; i < n; i++) {
+        v = mas[m][i];
+        if (v != null) { if (v < mn) mn = v; if (v > mx) mx = v; }
+      }
+    }
+    if (!isFinite(mn) || !isFinite(mx)) return;
+    var padV = (mx - mn) * 0.08 || mx * 0.01 || 1;
+    mn -= padV; mx += padV;
+    var span = (mx - mn) || 1;
+
+    var cw = plotW / n;
+    var bw = Math.max(1, Math.min(10, cw * 0.64));
+    function X(k) { return padL + cw * (k + 0.5); }
+    function Y(p) { return priceTop + (1 - (p - mn) / span) * (priceBot - priceTop); }
+
+    // 网格 + 右侧价格刻度
+    var lastP = kdata[n - 1].c;
+    var lpY = Y(lastP);
+    g.font = '9px -apple-system,"PingFang SC",sans-serif';
+    g.textBaseline = 'middle';
+    for (i = 0; i <= 3; i++) {
+      var gy = priceTop + (i / 3) * (priceBot - priceTop);
+      g.strokeStyle = 'rgba(35,44,59,.9)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(padL, gy); g.lineTo(padL + plotW, gy); g.stroke();
+      // 与最新价色块重叠的刻度让位，避免压字
+      if (Math.abs(gy - lpY) > 9) {
+        g.fillStyle = '#6b7a8f';
+        g.textAlign = 'left';
+        g.fillText((mx - (i / 3) * span).toFixed(2), padL + plotW + 5, gy);
+      }
+    }
+
+    var vmax = 0;
+    for (i = 0; i < n; i++) if (kdata[i].v > vmax) vmax = kdata[i].v;
+    vmax = vmax || 1;
+
+    // 蜡烛 + 成交量
+    for (i = 0; i < n; i++) {
+      var k = kdata[i];
+      var rise = k.c >= k.o;
+      var col = rise ? UP : DN;
+      var x = X(i);
+      var xi = Math.round(x) + 0.5;
+      g.strokeStyle = col;
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(xi, Y(k.h)); g.lineTo(xi, Y(k.l)); g.stroke();
+      var yo = Y(k.o), yc = Y(k.c);
+      var tp = Math.min(yo, yc), bh = Math.abs(yc - yo);
+      if (bh < 1) bh = 1;
+      g.fillStyle = col;
+      g.fillRect(x - bw / 2, tp, bw, bh);
+      var vh = (k.v / vmax) * (volH - 2);
+      if (vh < 1) vh = 1;
+      g.fillStyle = rise ? 'rgba(255,77,79,.5)' : 'rgba(14,203,129,.5)';
+      g.fillRect(x - bw / 2, volBot - vh, bw, vh);
+    }
+
+    // 均线
+    function drawLine(arr, color, lw) {
+      g.beginPath();
+      var started = false;
+      for (var j = 0; j < n; j++) {
+        if (arr[j] == null) continue;
+        var px = X(j), py = Y(arr[j]);
+        if (!started) { g.moveTo(px, py); started = true; } else g.lineTo(px, py);
+      }
+      g.strokeStyle = color; g.lineWidth = lw; g.lineJoin = 'round';
+      g.stroke();
+    }
+    drawLine(ma20, 'rgba(176,110,240,.9)', 1);
+    drawLine(ma10, 'rgba(77,141,255,.95)', 1);
+    drawLine(ma5, 'rgba(240,185,11,.95)', 1.2);
+
+    // 最新价虚线 + 标签
+    var lastK = kdata[n - 1];
+    g.save();
+    g.setLineDash([3, 3]);
+    g.strokeStyle = 'rgba(255,255,255,.28)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(padL, lpY); g.lineTo(padL + plotW, lpY); g.stroke();
+    g.restore();
+    g.fillStyle = lastP >= lastK.o ? UP : DN;
+    g.fillRect(padL + plotW + 2, lpY - 7, padR - 5, 14);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.fillText(lastP.toFixed(2), padL + plotW + 2 + (padR - 5) / 2, lpY);
+
+    // 时间刻度
+    g.fillStyle = '#6b7a8f';
+    g.textBaseline = 'top';
+    for (i = 0; i <= 2; i++) {
+      var idx = Math.round((i / 2) * (n - 1));
+      g.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center');
+      g.fillText(fmtTime(kdata[idx].t, tf), X(idx), volBot + 4);
+    }
+
+    // 十字光标
+    if (hoverIdx >= 0 && hoverIdx < n) {
+      var hx = X(hoverIdx);
+      g.save();
+      g.setLineDash([2, 3]);
+      g.strokeStyle = 'rgba(255,255,255,.5)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(hx, priceTop); g.lineTo(hx, volBot); g.stroke();
+      if (hoverY > priceTop && hoverY < priceBot) {
+        g.beginPath(); g.moveTo(padL, hoverY); g.lineTo(padL + plotW, hoverY); g.stroke();
+        var hp = mx - ((hoverY - priceTop) / (priceBot - priceTop)) * span;
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(120,135,155,.95)';
+        g.fillRect(padL + plotW + 2, hoverY - 7, padR - 5, 14);
+        g.fillStyle = '#fff';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(hp.toFixed(2), padL + plotW + 2 + (padR - 5) / 2, hoverY);
+      }
+      g.restore();
+    }
+  }
+
+  function hoverAt(cv, e) {
+    if (!kdata.length) return;
+    var r = cv.getBoundingClientRect();
+    var padL = 2, padR = 46;
+    var plotW = r.width - padL - padR;
+    var cw = plotW / kdata.length;
+    var i = Math.floor((e.clientX - r.left - padL) / cw);
+    if (i < 0) i = 0;
+    if (i > kdata.length - 1) i = kdata.length - 1;
+    var y = e.clientY - r.top;
+    if (i === hoverIdx && Math.abs(y - hoverY) < 2) return;
+    hoverIdx = i;
+    hoverY = y;
+    var el = document.getElementById('ohlc');
+    if (el) el.innerHTML = ohlcHtml();
+    drawK();
+  }
+
+  function clearHover() {
+    if (hoverIdx < 0) return;
+    hoverIdx = -1; hoverY = -1;
+    var el = document.getElementById('ohlc');
+    if (el) el.innerHTML = ohlcHtml();
+    drawK();
+  }
+
+  function render() {
+    var now = Date.now();
+    var season = E.getSeason(now);
+    if (state.seasonIndex === null) load(season.index);
+
+    settleOptions(now, season);
+
+    document.getElementById('season').textContent = '第 ' + (season.index + 1) + ' 赛季 · 第 ' + season.day + ' 天';
+
+    var v = document.getElementById('view');
+    var scroll = v.scrollTop;
+
+    if (route.name === 'market') v.innerHTML = viewMarket(now, season);
+    else if (route.name === 'detail') v.innerHTML = viewDetail(now, season);
+    else if (route.name === 'opt') v.innerHTML = viewOpt(now, season);
+    else if (route.name === 'optchain') v.innerHTML = viewOptChain(now, season);
+    else if (route.name === 'hold') v.innerHTML = viewHold(now, season);
+    else if (route.name === 'rank') v.innerHTML = viewRank(now, season);
+    else v.innerHTML = viewMe(now, season);
+
+    renderTabs();
+    v.scrollTop = scroll;
+
+    if (route.name === 'detail' || route.name === 'optchain') drawK();
+
+    if (pendingSettle.length) {
+      toast(pendingSettle[0] + (pendingSettle.length > 1 ? ' 等 ' + pendingSettle.length + ' 笔' : ''));
+      pendingSettle = [];
+    }
+  }
+
+  document.getElementById('tabbar').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    route = { name: b.dataset.tab, code: null };
+    dir = 'long';
+    document.getElementById('view').scrollTop = 0;
+    render();
+  });
+
+  document.getElementById('view').addEventListener('click', function (e) {
+    var t = e.target;
+
+    var tb = t.closest('[data-tf]');
+    if (tb) {
+      var ms = parseInt(tb.dataset.tf, 10);
+      if (ms && ms !== tf) {
+        tf = ms;
+        hoverIdx = -1; hoverY = -1;
+        kcode = null;
+        buildK(route.code, E.getSeason(), Date.now());
+        var btns = tb.parentNode.querySelectorAll('button');
+        for (var bi = 0; bi < btns.length; bi++) {
+          btns[bi].className = parseInt(btns[bi].dataset.tf, 10) === tf ? 'on' : '';
+        }
+        var el0 = document.getElementById('ohlc');
+        if (el0) el0.innerHTML = ohlcHtml();
+        drawK();
+      }
+      return;
+    }
+
+    // ---- 期权交互 ----
+    var oc2 = t.closest('[data-optchain]');
+    if (oc2) {
+      route = { name: 'optchain', code: oc2.dataset.optchain };
+      optSel = null; optQty = 1;
+      document.getElementById('view').scrollTop = 0;
+      render();
+      return;
+    }
+    if (t.closest('[data-back-opt]')) { route = { name: 'opt', code: null }; render(); return; }
+
+    var eb = t.closest('[data-exp]');
+    if (eb) {
+      var ems = parseInt(eb.dataset.exp, 10);
+      if (ems && ems !== optExpiryMs) { optExpiryMs = ems; optSel = null; optQty = 1; render(); }
+      return;
+    }
+
+    var oc = t.closest('[data-oc]');
+    if (oc) {
+      var kc = parseFloat(oc.dataset.oc);
+      optSel = (optSel && optSel.type === 'C' && optSel.strike === kc) ? null : { type: 'C', strike: kc };
+      optQty = 1;
+      render();
+      if (optSel) scrollToTrade();
+      return;
+    }
+    var op = t.closest('[data-op]');
+    if (op) {
+      var kp = parseFloat(op.dataset.op);
+      optSel = (optSel && optSel.type === 'P' && optSel.strike === kp) ? null : { type: 'P', strike: kp };
+      optQty = 1;
+      render();
+      if (optSel) scrollToTrade();
+      return;
+    }
+
+    var od = t.closest('[data-odir]');
+    if (od) { optDir = od.dataset.odir; render(); return; }
+
+    var oa = t.closest('[data-oact]');
+    if (oa) {
+      if (!optSel) return;
+      var s2 = E.getSeason(), n2 = Date.now();
+      var ch2 = E.optionChain(route.code, s2, n2, optExpiryMs, 3);
+      if (!ch2) return;
+      var row2 = null;
+      for (var ri = 0; ri < ch2.rows.length; ri++) if (ch2.rows[ri].strike === optSel.strike) row2 = ch2.rows[ri];
+      if (!row2) return;
+      var prem2 = optSel.type === 'C' ? row2.call : row2.put;
+      var inp3 = document.getElementById('oqty');
+      var q2 = inp3 ? (parseInt(inp3.value, 10) || 1) : 1;
+      if (oa.dataset.oact === 'open') {
+        openOption(route.code, optSel.type, optSel.strike, ch2.expiry, optDir, q2, prem2, ch2.spot);
+      } else {
+        closeOption(route.code, optSel.type, optSel.strike, ch2.expiry, optDir, q2, prem2);
+      }
+      return;
+    }
+
+    var oj = t.closest('[data-optjump]');
+    if (oj) {
+      route = { name: 'optchain', code: oj.dataset.optjump };
+      optSel = null; optQty = 1;
+      document.getElementById('view').scrollTop = 0;
+      render();
+      return;
+    }
+
+    if (t.closest('[data-back]')) { route = { name: 'market', code: null }; render(); return; }
+
+    var row = t.closest('[data-code]');
+    if (row && !t.closest('[data-act]')) {
+      route = { name: 'detail', code: row.dataset.code };
+      dir = 'long';
+      document.getElementById('view').scrollTop = 0;
+      render();
+      return;
+    }
+
+    var dbtn = t.closest('[data-dir]');
+    if (dbtn) { dir = dbtn.dataset.dir; render(); return; }
+
+    var qb = t.closest('[data-q]');
+    if (qb) {
+      var q = lastQuote;
+      if (!q) return;
+      var ratio = qb.dataset.q;
+      var base = dir === 'long' ? state.cash / (q.price * (1 + FEE)) : state.cash / (q.price * MARGIN);
+      var n = ratio === 'max' ? Math.floor(base) : Math.floor(base * parseFloat(ratio));
+      if (n < 1) n = 1;
+      var inp = document.getElementById('qty');
+      if (inp) inp.value = n;
+      return;
+    }
+
+    var ab = t.closest('[data-act]');
+    if (!ab) return;
+    var act = ab.dataset.act;
+
+    if (act === 'open' || act === 'close') {
+      var inp2 = document.getElementById('qty');
+      var qty = parseInt(inp2 ? inp2.value : 0, 10) || 0;
+      if (!lastQuote) return;
+      if (act === 'open') openPos(route.code, dir, qty, lastQuote.price);
+      else closePos(route.code, dir, qty, lastQuote.price);
+      return;
+    }
+
+    if (act === 'ad') {
+      if (state.adCount >= AD_LIMIT) return toast('今日次数已用完');
+      if (!confirm('演示版未接入广告位，直接发放 ' + AD_REWARD + ' 虚拟币。')) return;
+      state.adCount += 1;
+      state.cash += AD_REWARD;
+      save();
+      toast('+' + AD_REWARD + ' 币');
+      render();
+      return;
+    }
+
+    if (act === 'reset') {
+      if (!confirm('将清空当前赛季全部持仓与收益，恢复初始资金。此操作不可撤销。')) return;
+      var idx = E.getSeason().index;
+      state = blank(idx);
+      save();
+      route = { name: 'market', code: null };
+      toast('账户已重置');
+      render();
+      return;
+    }
+
+    if (act === 'about') {
+      alert('模拟股市是一款虚拟交易游戏，所有价格由赛季种子确定性生成，与真实证券市场无关。' +
+        '股票可做多/做空，纳斯达克100 与道琼斯工业指数提供期权交易（欧式，到期自动结算）。' +
+        '虚拟币不可提现、不可兑换任何真实财物。涨为红、跌为绿。');
+      return;
+    }
+  });
+
+  var viewEl = document.getElementById('view');
+  viewEl.addEventListener('pointermove', function (e) {
+    var cv = e.target.closest && e.target.closest('#chart');
+    if (!cv) { clearHover(); return; }
+    hoverAt(cv, e);
+  });
+  viewEl.addEventListener('pointerdown', function (e) {
+    var cv = e.target.closest && e.target.closest('#chart');
+    if (cv) hoverAt(cv, e);
+  });
+  viewEl.addEventListener('pointerleave', clearHover);
+
+  var season0 = E.getSeason();
+  load(season0.index);
+  render();
+  timer = setInterval(function () { render(); }, 2500);
+  window.addEventListener('resize', function () { render(); });
+})();
+</script>
+</body>
+</html>
